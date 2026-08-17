@@ -183,6 +183,11 @@ This model was contributed by [Eustache Le Bihan](https://huggingface.co/eustlb)
 [[autodoc]] VoxtralRealtimeEncoder
     - forward
 
+## VoxtralRealtimeTextModel
+
+[[autodoc]] VoxtralRealtimeTextModel
+    - forward
+
 ## VoxtralRealtimeModel
 
 [[autodoc]] VoxtralRealtimeModel

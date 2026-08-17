@@ -1315,4 +1315,5 @@ __all__ = [
     "VoxtralRealtimeEncoder",
     "VoxtralRealtimePreTrainedModel",
     "VoxtralRealtimeModel",
+    "VoxtralRealtimeTextModel",
 ]

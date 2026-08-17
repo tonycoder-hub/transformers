@@ -1,9 +1,11 @@
 import os
 import unittest
+from itertools import chain
 from pathlib import Path
 
 import pytest
 
+from transformers.testing_utils import require_torch
 from transformers.utils.import_utils import (
     Backend,
     VersionComparison,
@@ -115,6 +117,43 @@ class TestImportStructures(unittest.TestCase):
                             f"Defined in __all__: {sorted(_all)}\nDefined with register: {sorted(objects)}"
                         )
                         self.assertListEqual(sorted(objects), sorted(_all), msg=error_message)
+
+    @require_torch
+    def test_auto_mapping_objects_are_exported(self):
+        """
+        This test ensures that every model class registered in the auto mappings is also exported by its own
+        modeling file, i.e. that it is part of the lazy import structure.
+
+        A class that is registered but not exported cannot be resolved lazily, which surfaces as an unhelpful
+        `ModuleNotFoundError: Could not import module '<ClassName>'` as soon as the auto class is used.
+        """
+        from transformers.models.auto import modeling_auto
+
+        exported_objects = set(
+            chain(
+                *(
+                    objects
+                    for module_object_mapping in self.models_import_structure.values()
+                    for objects in module_object_mapping.values()
+                )
+            )
+        )
+
+        missing = []
+        for mapping_name in [attribute for attribute in dir(modeling_auto) if attribute.endswith("_MAPPING_NAMES")]:
+            for class_names in getattr(modeling_auto, mapping_name).values():
+                if isinstance(class_names, dict):
+                    class_names = tuple(class_names.values())
+                elif not isinstance(class_names, tuple):
+                    class_names = (class_names,)
+
+                for class_name in class_names:
+                    if class_name is not None and class_name not in exported_objects:
+                        missing.append(
+                            f"`{class_name}` is registered in `{mapping_name}` but is not in any `__all__`."
+                        )
+
+        self.assertListEqual(missing, [], msg="\n".join(missing))
 
     def test_import_spread(self):
         """
