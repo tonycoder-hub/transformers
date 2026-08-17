@@ -202,6 +202,22 @@ class TokenizerUtilsTest(unittest.TestCase):
         self.assertTrue(tokenizer.image_token_id == loaded_tokenizer.convert_tokens_to_ids("<image>"))
 
     @require_tokenizers
+    def test_extra_special_tokens_from_legacy_list(self):
+        # Legacy checkpoints store unnamed special tokens as a list (e.g. camembert's `NOTUSED` tokens), such a
+        # payload has no `keys()` and used to raise `'list' object has no attribute 'keys'`.
+        tokenizer = PreTrainedTokenizerFast(tokenizer_object=Tokenizer(WordPiece(unk_token="[UNK]")))
+        tokenizer._set_model_specific_special_tokens(
+            ["<s>NOTUSED", AddedToken("</s>NOTUSED", special=True), "<s>NOTUSED"]
+        )
+
+        # Unnamed tokens are deduplicated and go to the extra special tokens, they don't become named attributes
+        self.assertEqual(tokenizer.extra_special_tokens, ["<s>NOTUSED", "</s>NOTUSED"])
+        self.assertEqual(tokenizer.SPECIAL_TOKENS_ATTRIBUTES, PreTrainedTokenizerFast.SPECIAL_TOKENS_ATTRIBUTES)
+
+        with self.assertRaises(TypeError):
+            tokenizer._set_model_specific_special_tokens([{"token": "<s>NOTUSED"}])
+
+    @require_tokenizers
     def test_decoding_skip_special_tokens(self):
         for tokenizer_class in [BertTokenizer, BertTokenizer]:
             with self.subTest(f"{tokenizer_class}"):

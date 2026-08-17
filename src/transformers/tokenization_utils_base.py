@@ -1398,7 +1398,7 @@ class PreTrainedTokenizerBase(PushToHubMixin):
         """
         return self.convert_tokens_to_ids(self.all_special_tokens)
 
-    def _set_model_specific_special_tokens(self, special_tokens: dict[str, str | AddedToken]):
+    def _set_model_specific_special_tokens(self, special_tokens: dict[str, str | AddedToken] | list[str | AddedToken]):
         """
         Adds new model-specific special tokens (e.g., for multimodal models).
 
@@ -1406,8 +1406,20 @@ class PreTrainedTokenizerBase(PushToHubMixin):
         For example: if the model tokenizer is multimodal, we can support special image or audio tokens.
 
         Args:
-            special_tokens: Dictionary of {token_name: token_value}
+            special_tokens: Dictionary of {token_name: token_value}, or a list/tuple of tokens for legacy
+                payloads (e.g. `additional_special_tokens`) that carry no token names.
         """
+        if isinstance(special_tokens, (list, tuple)):
+            # Unnamed tokens cannot become attributes, they belong to the extra special tokens
+            seen = {str(token) for token in self._extra_special_tokens}
+            for token in special_tokens:
+                if not isinstance(token, (str, AddedToken)):
+                    raise TypeError(f"Special token {token} has to be either str or AddedToken but got: {type(token)}")
+                if str(token) not in seen:
+                    self._extra_special_tokens.append(token)
+                    seen.add(str(token))
+            return
+
         self.SPECIAL_TOKENS_ATTRIBUTES = self.SPECIAL_TOKENS_ATTRIBUTES + list(special_tokens.keys())
         for key, value in special_tokens.items():
             if isinstance(value, (str, AddedToken)):
