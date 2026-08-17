@@ -2367,6 +2367,17 @@ BACKENDS_T = frozenset[str]
 IMPORT_STRUCTURE_T = dict[BACKENDS_T, dict[str, set[str]]]
 
 
+def _lazy_import_error(name: str, error: BaseException) -> ModuleNotFoundError:
+    """
+    Builds the error raised when a lazily imported object cannot be resolved. The original error is part of the
+    message and not only of the exception chain, as the chain is often truncated by the tools reporting it.
+    """
+    return ModuleNotFoundError(
+        f"Could not import module '{name}'. Are this object's requirements defined correctly? "
+        f"It failed with the following error: {type(error).__name__}: {error}"
+    )
+
+
 class _LazyModule(ModuleType):
     """
     Module class that surfaces all objects but only performs associated imports when the objects are requested.
@@ -2616,21 +2627,15 @@ class _LazyModule(ModuleType):
                                 logger.debug(f"Could not create tokenizer alias: {e}")
 
                         if value is None:
-                            raise ModuleNotFoundError(
-                                f"Could not import module '{name}'. Are this object's requirements defined correctly?"
-                            ) from e
+                            raise _lazy_import_error(name, e) from e
                 else:
-                    raise ModuleNotFoundError(
-                        f"Could not import module '{name}'. Are this object's requirements defined correctly?"
-                    ) from e
+                    raise _lazy_import_error(name, e) from e
 
         elif name in self._modules:
             try:
                 value = self._get_module(name)
             except (ModuleNotFoundError, RuntimeError) as e:
-                raise ModuleNotFoundError(
-                    f"Could not import module '{name}'. Are this object's requirements defined correctly?"
-                ) from e
+                raise _lazy_import_error(name, e) from e
         else:
             # V5: If a *TokenizerFast symbol is requested but not present in the import structure,
             # try to resolve to the corresponding non-Fast symbol's module if available.

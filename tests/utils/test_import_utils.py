@@ -3,12 +3,14 @@ from contextlib import contextmanager
 from types import ModuleType
 from unittest.mock import DEFAULT, MagicMock, patch
 
+import pytest
 from packaging.version import parse as parse_version
 from parameterized import parameterized
 
 from transformers.testing_utils import require_torch, run_test_using_subprocess
 from transformers.utils.import_utils import (
     _is_package_available,
+    _LazyModule,
     clear_import_cache,
     is_flash_attn_2_available,
     is_flash_attn_3_available,
@@ -35,6 +37,31 @@ def test_clear_import_cache():
 
     assert "transformers.models.auto.modeling_auto" in sys.modules
     assert modeling_auto.__name__ == "transformers.models.auto.modeling_auto"
+
+
+def test_lazy_import_error_reports_the_underlying_cause(tmp_path):
+    """
+    When a lazily exported object cannot be imported, the raised error must say why. The generic
+    "Could not import module '<name>'" message on its own leaves users with nothing to act on, as the
+    exception chain holding the real cause is routinely truncated by the tools reporting it.
+    """
+    package = tmp_path / "lazy_package"
+    package.mkdir()
+    (package / "__init__.py").write_text("")
+    (package / "modeling_lazy.py").write_text("import a_dependency_that_is_not_installed\n")
+
+    module = _LazyModule(
+        "lazy_package",
+        str(package / "__init__.py"),
+        {frozenset(): {"modeling_lazy": {"LazyForSequenceClassification"}}},
+    )
+
+    with patch.dict(sys.modules, {"lazy_package": module}), patch.object(sys, "path", [str(tmp_path), *sys.path]):
+        with pytest.raises(ModuleNotFoundError) as exc_info:
+            module.LazyForSequenceClassification  # noqa: B018
+
+    assert "LazyForSequenceClassification" in str(exc_info.value)
+    assert "a_dependency_that_is_not_installed" in str(exc_info.value)
 
 
 def test_is_package_available_edge_cases():
